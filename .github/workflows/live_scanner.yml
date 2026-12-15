@@ -1,0 +1,40 @@
+name: XAUUSD 24/7 Live Scanner
+
+on:
+  schedule:
+    - cron: '*/15 * * * 1-5'  # सोमवार से शुक्रवार हर 15 मिनट में चलेगा (शनिवार-रविवार मार्केट बंद रहता है)
+  workflow_dispatch:          # आप कभी भी मैनुअली भी चला कर टेस्ट कर सकते हैं
+
+permissions:
+  contents: write
+
+jobs:
+  scan-market:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run XAUUSD Scanner
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_SIGNAL_CHAT_ID: ${{ secrets.TELEGRAM_SIGNAL_CHAT_ID }}
+        run: python scanner_bot.py
+
+      - name: Save Signal State
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add last_signal_state.json || true
+          git commit -m "Update last signal state" || exit 0
+          git push
