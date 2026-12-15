@@ -14,7 +14,10 @@ def fetch_candles(symbol, interval="15min", outputsize=100):
         "outputsize": outputsize,
         "apikey": TWELVEDATA_KEY
     }
-    res = requests.get(url, params=params, timeout=15).json()
+    response = requests.get(url, params=params, timeout=15)
+    response.raise_for_status()
+    res = response.json()
+    
     if "values" not in res:
         raise ValueError(f"TwelveData Error for {symbol}: {res.get('message', 'Unknown error')}")
     
