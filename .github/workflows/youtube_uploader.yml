@@ -3,7 +3,7 @@ name: Check Approval & Upload to YouTube
 on:
   schedule:
     - cron: '*/10 * * * *'  # हर 10 मिनट में चेक करेगा कि आपने Approve बटन दबाया या नहीं
-  workflow_dispatch:
+  workflow_dispatch:          # आप बटन दबाने के तुरंत बाद मैनुअली भी चला सकते हैं
 
 permissions:
   contents: write
@@ -12,24 +12,33 @@ jobs:
   upload-video:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Dependencies
-        run: pip install -r requirements.txt
+
+      - name: Install FFmpeg & Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+
       - name: Check Telegram Approval & Upload
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python youtube_pipeline.py check_upload
-      - name: Update Course Progress
+
+      - name: Update Course Progress & Queue
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add -A
-          git commit -m "Update YouTube upload state" || exit 0
+          git commit -m "Update YouTube upload state and queue" || exit 0
           git push
