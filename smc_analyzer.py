@@ -13,15 +13,12 @@ def calculate_atr(df, period=14):
 
 def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
     """SMC Liquidity Sweep + DXY Correlation चेक करता है"""
-    # 1. H1 Trend (EMA 50 से)
     gold_1h["ema50"] = gold_1h["close"].ewm(span=50).mean()
     h1_trend = "BULLISH" if gold_1h["close"].iloc[-1] > gold_1h["ema50"].iloc[-1] else "BEARISH"
 
-    # 2. DXY 1H Momentum
     dxy_change = dxy_1h["close"].iloc[-1] - dxy_1h["close"].iloc[-4]
     dxy_bias = "BULLISH (Gold Negative)" if dxy_change > 0 else "BEARISH (Gold Positive)"
 
-    # 3. 15m Liquidity Sweep Detection
     recent_15m = gold_15m.iloc[-14:-2]
     prev_candle = gold_15m.iloc[-2]
     curr_price = gold_15m["close"].iloc[-1]
@@ -32,7 +29,6 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
 
     signal = None
 
-    # SELL Setup: 15m पर ऊपर की लिक्विडिटी स्वीप
     if prev_candle["high"] > swing_high and prev_candle["close"] < swing_high:
         signal = "SELL"
         entry = round(curr_price, 2)
@@ -42,7 +38,6 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
         tp2 = round(entry - (risk * 2.5), 2)
         tp3 = round(entry - (risk * 4.0), 2)
 
-    # BUY Setup: 15m पर नीचे की लिक्विडिटी स्वीप
     elif prev_candle["low"] < swing_low and prev_candle["close"] > swing_low:
         signal = "BUY"
         entry = round(curr_price, 2)
@@ -55,7 +50,6 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
     if not signal:
         return None
 
-    # 4. Gemini AI से प्रोफेशनल Hinglish एनालिसिस लिखवाना
     ai_rationale = generate_ai_commentary(signal, entry, sl, tp1, tp2, tp3, h1_trend, dxy_bias, news_list)
 
     return {
@@ -75,11 +69,15 @@ def generate_ai_commentary(signal, entry, sl, tp1, tp2, tp3, h1_trend, dxy_bias,
     try:
         client = genai.Client(api_key=GEMINI_KEY)
         prompt = f"""
-        You are an expert XAUUSD SMC & Price Action trader. Write a crisp, confident 4-line trading rationale in Hinglish (Hindi + English trading terms) for Telegram.
+        You are an expert XAUUSD SMC & Price Action trader. Write a crisp, confident 3-4 bullet point trading reason in Devanagari script (Hindi + English trading words written in Devanagari like लिक्विडिटी स्वीप, स्ट्रक्चर, ट्रेंड, ज़ोन) for Telegram.
         Setup: {signal} XAUUSD @ {entry} | SL: {sl} | TP1: {tp1}, TP2: {tp2}, TP3: {tp3}
         1H Trend: {h1_trend} | DXY Bias: {dxy_bias}
         Today's USD News: {', '.join(news_list)}
-        Explain the liquidity sweep, DXY correlation, and any news caution clearly without extra fluff.
+        Explain clearly in Devanagari:
+        1) 15m लिक्विडिटी स्वीप (Stop-Hunt) कैसे हुआ,
+        2) 1H ट्रेंड और DXY कोरिलेशन क्या कह रहा है,
+        3) आज की USD न्यूज़ को लेकर क्या सावधानी रखनी है।
+        Keep it short, direct, and easy to read on mobile.
         """
         response = client.models.generate_content(
             model="gemini-2.5-flash",
@@ -87,4 +85,4 @@ def generate_ai_commentary(signal, entry, sl, tp1, tp2, tp3, h1_trend, dxy_bias,
         )
         return response.text.strip()
     except Exception:
-        return f"15m Liquidity Sweep confirmed with {h1_trend} 1H structure and {dxy_bias} correlation."
+        return f"• 15m टाइमफ्रेम पर लिक्विडिटी स्वीप कन्फर्म हुआ है।\n• 1H स्ट्रक्चर {h1_trend} है और DXY का रुख {dxy_bias} बना हुआ है।"
