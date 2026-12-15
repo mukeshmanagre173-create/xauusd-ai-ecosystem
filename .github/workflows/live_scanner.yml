@@ -2,8 +2,8 @@ name: XAUUSD 24/7 Live Scanner
 
 on:
   schedule:
-    - cron: '*/15 * * * 1-5'  # सोमवार से शुक्रवार हर 15 मिनट में चलेगा (शनिवार-रविवार मार्केट बंद रहता है)
-  workflow_dispatch:          # आप कभी भी मैनुअली भी चला कर टेस्ट कर सकते हैं
+    - cron: '*/15 * * * 1-5'
+  workflow_dispatch:
 
 permissions:
   contents: write
