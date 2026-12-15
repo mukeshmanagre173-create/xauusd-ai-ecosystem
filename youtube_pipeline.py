@@ -7,50 +7,67 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from curriculum_manager import get_today_topic, advance_day_index, generate_lesson_content
 from cinematic_studio import build_audio, build_thumbnail, build_cinematic_video
+from shorts_generator import build_9_16_short, save_next_strategy
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
-PENDING_FILE = "pending_upload.json"
+QUEUE_FILE = "approval_queue.json"
 
 def tg_url(method):
     host = "api." + "telegram.org"
     return f"https://{host}/bot{BOT_TOKEN}/{method}"
 
-def prepare_and_request_approval():
-    day_idx, topic = get_today_topic()
-    print(f"Generating lesson for {topic}...")
-    lesson = generate_lesson_content(topic)
+def load_queue():
+    if os.path.exists(QUEUE_FILE):
+        with open(QUEUE_FILE, "r") as f:
+            return json.load(f)
+    return {}
 
+def save_queue(q):
+    with open(QUEUE_FILE, "w") as f:
+        json.dump(q, f)
+
+def generate_long():
+    day_idx, topic = get_today_topic()
+    lesson = generate_lesson_content(topic)
     audio_path = build_audio(lesson["narration_script"])
     thumb_path = build_thumbnail(lesson["thumbnail_headline"], topic)
     video_path = build_cinematic_video(lesson, audio_path)
 
-    # पेंडिंग मेटाडेटा सेव करें
-    pending_data = {
+    q = load_queue()
+    q["long"] = {
+        "type": "long",
         "day_idx": day_idx,
         "topic": topic,
         "lesson": lesson,
         "video_path": video_path,
         "thumb_path": thumb_path
     }
-    with open(PENDING_FILE, "w") as f:
-        json.dump(pending_data, f)
+    save_queue(q)
+    send_for_approval("long", f"🎬 **16:9 Daily Tutorial Ready!**\n📌 **Topic:** {topic}\n📝 **Title:** {lesson['title']}", video_path)
 
-    # टेलीग्राम पर थंबनेल + वीडियो + Approve/Reject बटन भेजें
+def generate_short(slot):
+    item = build_9_16_short(slot)
+    q = load_queue()
+    q[f"short_{slot}"] = item
+    save_queue(q)
+    
+    time_label = "12:30 PM IST" if slot == "morning" else "5:30 PM IST"
     caption = (
-        f"🎬 **Daily XAUUSD Tutorial Ready for Approval!**\n\n"
-        f"📌 **Topic:** {topic}\n"
-        f"📝 **Title:** {lesson['title']}\n"
-        f"🎙️ **Voice:** Madhur (Hindi/Hinglish)\n\n"
-        f"YouTube पर अपलोड करने के लिए नीचे **Approve** दबाएं:"
+        f"📱 **9:16 Strategy Short ({time_label} Slot)**\n\n"
+        f"🎯 **Strategy:** {item['topic']}\n"
+        f"📝 **Title:** {item['lesson']['title']}\n"
+        f"🎙️ **Voice:** Madhur (9:16 Vertical)"
     )
+    send_for_approval(f"short_{slot}", caption, item["video_path"])
+
+def send_for_approval(item_key, caption, video_path):
     keyboard = {
         "inline_keyboard": [[
-            {"text": "✅ Approve & Upload", "callback_data": "yt_approve"},
-            {"text": "❌ Reject", "callback_data": "yt_reject"}
+            {"text": "✅ Approve & Upload", "callback_data": f"approve:{item_key}"},
+            {"text": "❌ Reject", "callback_data": f"reject:{item_key}"}
         ]]
     }
-
     with open(video_path, "rb") as vf:
         res = requests.post(
             tg_url("sendVideo"),
@@ -61,96 +78,103 @@ def prepare_and_request_approval():
                 "reply_markup": json.dumps(keyboard)
             },
             files={"video": vf},
-            timeout=60
+            timeout=90
         )
         res.raise_for_status()
-    print("Video sent to Telegram for approval!")
+    print(f"Sent {item_key} to Telegram for approval.")
 
-def check_approval_and_upload():
-    if not os.path.exists(PENDING_FILE):
-        print("No pending video waiting for approval.")
-        return
-
-    # टेलीग्राम से लेटेस्ट बटन क्लिक (Callback Query) चेक करें
-    updates = requests.get(tg_url("getUpdates"), params={"limit": 15}, timeout=15).json()
-    decision = None
-    callback_id = None
-
-    for upd in reversed(updates.get("result", [])):
-        cb = upd.get("callback_query")
-        if cb and str(cb["from"]["id"]) == str(ADMIN_CHAT_ID):
-            if cb.get("data") in ["yt_approve", "yt_reject"]:
-                decision = cb["data"]
-                callback_id = cb["id"]
-                break
-
-    if not decision:
-        print("Still waiting for user approval click on Telegram...")
-        return
-
-    # टेलीग्राम बटन का लोडिंग बंद करें
-    requests.post(tg_url("answerCallbackQuery"), json={"callback_query_id": callback_id})
-
-    if decision == "yt_reject":
-        os.remove(PENDING_FILE)
-        requests.post(tg_url("sendMessage"), json={"chat_id": ADMIN_CHAT_ID, "text": "❌ वीडियो Reject कर दिया गया है।"})
-        return
-
-    # Approve मिलने पर YouTube पर अपलोड करें
-    with open(PENDING_FILE, "r") as f:
-        pending = json.load(f)
-
-    lesson = pending["lesson"]
+def upload_to_youtube(item):
+    lesson = item["lesson"]
+    token_host = "oauth2." + "googleapis.com"
     creds = Credentials(
         token=None,
         refresh_token=os.getenv("YOUTUBE_REFRESH_TOKEN"),
-        token_uri="https://oauth2." + "https://googleapis.com",
+        token_uri=f"https://{token_host}/token",
         client_id=os.getenv("YOUTUBE_CLIENT_ID"),
         client_secret=os.getenv("YOUTUBE_CLIENT_SECRET")
     )
-
     youtube = build("youtube", "v3", credentials=creds)
+
     body = {
         "snippet": {
             "title": lesson["title"],
             "description": lesson["description"],
             "tags": lesson["tags"],
-            "categoryId": "27"  # Education Category
+            "categoryId": "27"
         },
         "status": {
-            "privacyStatus": "private",  # Unverified API प्रोजेक्ट के लिए सुरक्षित डिफ़ॉल्ट
-            "selfDeclaredMadeForKids": False  # Not for Kids ऑटो-टिक
+            "privacyStatus": "private",
+            "selfDeclaredMadeForKids": False
         }
     }
 
-    media = MediaFileUpload(pending["video_path"], chunksize=-1, resumable=True, mimetype="video/mp4")
-    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
-    response = request.execute()
-    video_id = response["id"]
+    media = MediaFileUpload(item["video_path"], chunksize=-1, resumable=True, mimetype="video/mp4")
+    res = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
+    video_id = res["id"]
 
-    # कस्टम थंबनेल अपलोड करें
-    youtube.thumbnails().set(
-        videoId=video_id,
-        media_body=MediaFileUpload(pending["thumb_path"], mimetype="image/jpeg")
-    ).execute()
+    if item["type"] == "long" and item.get("thumb_path"):
+        youtube.thumbnails().set(
+            videoId=video_id,
+            media_body=MediaFileUpload(item["thumb_path"], mimetype="image/jpeg")
+        ).execute()
+        advance_day_index(item["day_idx"])
+    elif item["type"] == "short":
+        save_next_strategy(item["idx"])
 
-    advance_day_index(pending["day_idx"])
-    os.remove(PENDING_FILE)
+    return video_id
 
-    studio_host = "studio." + "youtube.com"
-    msg = (
-        f"🚀 **Video Successfully Uploaded to YouTube!**\n\n"
-        f"✅ **Not for Kids:** Auto-Checked\n"
-        f"🖼️ **Thumbnail, Title, Tags:** Applied\n\n"
-        f"👉 **अंतिम 1-क्लिक स्टेप:** नीचे दिए लिंक से Studio खोलें, **Altered/Synthetic Content (AI)** लेबल ऑन करें और वीडियो को **Public** कर दें:\n"
-        f"https://{studio_host}/video/{video_id}/edit"
-    )
-    requests.post(tg_url("sendMessage"), json={"chat_id": ADMIN_CHAT_ID, "text": msg, "parse_mode": "Markdown"})
-    print(f"Uploaded Video ID: {video_id}")
+def process_approvals():
+    q = load_queue()
+    if not q:
+        print("Approval queue is empty.")
+        return
+
+    updates = requests.get(tg_url("getUpdates"), params={"limit": 25}, timeout=15).json()
+    processed_any = False
+
+    for upd in updates.get("result", []):
+        cb = upd.get("callback_query")
+        if not cb or str(cb["from"]["id"]) != str(ADMIN_CHAT_ID):
+            continue
+
+        data = cb.get("data", "")
+        if ":" not in data:
+            continue
+
+        action, item_key = data.split(":", 1)
+        if item_key not in q:
+            continue
+
+        requests.post(tg_url("answerCallbackQuery"), json={"callback_query_id": cb["id"]})
+
+        if action == "reject":
+            del q[item_key]
+            processed_any = True
+            requests.post(tg_url("sendMessage"), json={"chat_id": ADMIN_CHAT_ID, "text": f"❌ `{item_key}` Reject कर दिया गया है।", "parse_mode": "Markdown"})
+
+        elif action == "approve":
+            video_id = upload_to_youtube(q[item_key])
+            del q[item_key]
+            processed_any = True
+            studio_host = "studio." + "youtube.com"
+            msg = (
+                f"🚀 **Uploaded ({item_key}) to YouTube!**\n\n"
+                f"✅ **Not for Kids:** Auto-Ticked\n"
+                f"👉 **1-Click Final Check:** Studio खोलकर **AI Synthetic Content** ऑन करें और **Public** कर दें:\n"
+                f"https://{studio_host}/video/{video_id}/edit"
+            )
+            requests.post(tg_url("sendMessage"), json={"chat_id": ADMIN_CHAT_ID, "text": msg, "parse_mode": "Markdown"})
+
+    if processed_any:
+        save_queue(q)
 
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "generate"
-    if mode == "generate":
-        prepare_and_request_approval()
-    elif mode == "check_upload":
-        check_approval_and_upload()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "long"
+    if cmd == "long":
+        generate_long()
+    elif cmd == "short_morning":
+        generate_short("morning")
+    elif cmd == "short_evening":
+        generate_short("evening")
+    elif cmd == "check_upload":
+        process_approvals()
