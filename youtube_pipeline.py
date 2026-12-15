@@ -29,6 +29,7 @@ def save_queue(q):
 
 def generate_long():
     day_idx, topic = get_today_topic()
+    print(f"Generating 16:9 Long Video: {topic}")
     lesson = generate_lesson_content(topic)
     audio_path = build_audio(lesson["narration_script"])
     thumb_path = build_thumbnail(lesson["thumbnail_headline"], topic)
@@ -62,6 +63,9 @@ def generate_short(slot):
     send_for_approval(f"short_{slot}", caption, item["video_path"])
 
 def send_for_approval(item_key, caption, video_path):
+    if not ADMIN_CHAT_ID or not BOT_TOKEN:
+        raise ValueError("TELEGRAM_BOT_TOKEN ya TELEGRAM_ADMIN_CHAT_ID Secret missing hai!")
+
     keyboard = {
         "inline_keyboard": [[
             {"text": "✅ Approve & Upload", "callback_data": f"approve:{item_key}"},
@@ -72,19 +76,31 @@ def send_for_approval(item_key, caption, video_path):
         res = requests.post(
             tg_url("sendVideo"),
             data={
-                "chat_id": ADMIN_CHAT_ID,
+                "chat_id": str(ADMIN_CHAT_ID).strip(),
                 "caption": caption,
                 "parse_mode": "Markdown",
                 "reply_markup": json.dumps(keyboard)
             },
             files={"video": vf},
-            timeout=90
+            timeout=120
         )
+        print("Telegram Response:", res.status_code, res.text)
         res.raise_for_status()
-    print(f"Sent {item_key} to Telegram for approval.")
 
 def upload_to_youtube(item):
     lesson = item["lesson"]
+    
+    # यदि फाइल किसी कारणवश न हो तो दोबारा रेंडर करें
+    if not os.path.exists(item["video_path"]):
+        print("Rebuilding missing video file before upload...")
+        if item["type"] == "long":
+            audio_path = build_audio(lesson["narration_script"])
+            item["thumb_path"] = build_thumbnail(lesson["thumbnail_headline"], item["topic"])
+            item["video_path"] = build_cinematic_video(lesson, audio_path)
+        else:
+            rebuilt = build_9_16_short(item["slot"])
+            item["video_path"] = rebuilt["video_path"]
+
     token_host = "oauth2." + "googleapis.com"
     creds = Credentials(
         token=None,
@@ -112,7 +128,7 @@ def upload_to_youtube(item):
     res = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
     video_id = res["id"]
 
-    if item["type"] == "long" and item.get("thumb_path"):
+    if item["type"] == "long" and item.get("thumb_path") and os.path.exists(item["thumb_path"]):
         youtube.thumbnails().set(
             videoId=video_id,
             media_body=MediaFileUpload(item["thumb_path"], mimetype="image/jpeg")
@@ -125,16 +141,17 @@ def upload_to_youtube(item):
 
 def process_approvals():
     q = load_queue()
+    print("Current Approval Queue keys:", list(q.keys()))
     if not q:
         print("Approval queue is empty.")
         return
 
-    updates = requests.get(tg_url("getUpdates"), params={"limit": 25}, timeout=15).json()
+    updates = requests.get(tg_url("getUpdates"), params={"limit": 30}, timeout=15).json()
     processed_any = False
 
     for upd in updates.get("result", []):
         cb = upd.get("callback_query")
-        if not cb or str(cb["from"]["id"]) != str(ADMIN_CHAT_ID):
+        if not cb or str(cb["from"]["id"]) != str(ADMIN_CHAT_ID).strip():
             continue
 
         data = cb.get("data", "")
@@ -153,6 +170,7 @@ def process_approvals():
             requests.post(tg_url("sendMessage"), json={"chat_id": ADMIN_CHAT_ID, "text": f"❌ `{item_key}` Reject कर दिया गया है।", "parse_mode": "Markdown"})
 
         elif action == "approve":
+            print(f"Uploading {item_key} to YouTube...")
             video_id = upload_to_youtube(q[item_key])
             del q[item_key]
             processed_any = True
