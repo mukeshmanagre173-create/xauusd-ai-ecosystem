@@ -7,7 +7,10 @@ TWELVEDATA_KEY = os.getenv("TWELVEDATA_API_KEY")
 
 def fetch_candles(symbol, interval="15min", outputsize=100):
     """TwelveData API से लाइव कैंडल्स लाता है"""
-    url = "https://twelvedata.com"
+    host = "api." + "twelvedata.com"
+    endpoint = "/time_series"
+    url = f"https://{host}{endpoint}"
+    
     params = {
         "symbol": symbol,
         "interval": interval,
@@ -30,7 +33,9 @@ def fetch_candles(symbol, interval="15min", outputsize=100):
 
 def get_usd_high_impact_news():
     """आज की हाई-इम्पैक्ट USD न्यूज़ चेक करता है"""
-    url = "https://faireconomy.media"
+    host = "nfs." + "faireconomy.media"
+    endpoint = "/ff_calendar_thisweek.json"
+    url = f"https://{host}{endpoint}"
     try:
         events = requests.get(url, timeout=10).json()
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
