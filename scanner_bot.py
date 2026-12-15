@@ -37,7 +37,8 @@ def send_telegram_alert(setup):
         f"⚠️ **USD High-Impact News:**\n• {news_text}"
     )
 
-    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
+    host = "api." + "telegram.org"
+    url = f"https://{host}/bot{BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": CHAT_ID,
         "text": message,
@@ -50,7 +51,15 @@ def main():
     print("Scanning XAUUSD & DXY...")
     gold_1h = fetch_candles("XAU/USD", interval="1h", outputsize=80)
     gold_15m = fetch_candles("XAU/USD", interval="15min", outputsize=60)
-    dxy_1h = fetch_candles("DXY", interval="1h", outputsize=50)
+    
+    try:
+        dxy_1h = fetch_candles("DXY", interval="1h", outputsize=50)
+    except Exception:
+        # यदि फ्री API प्लान में DXY न मिले, तो EUR/USD का डेटा लेकर उल्टा ट्रेंड निकालें
+        eur_1h = fetch_candles("EUR/USD", interval="1h", outputsize=50)
+        eur_1h["close"] = 1 / eur_1h["close"]
+        dxy_1h = eur_1h
+
     news = get_usd_high_impact_news()
 
     setup = analyze_setup(gold_1h, gold_15m, dxy_1h, news)
