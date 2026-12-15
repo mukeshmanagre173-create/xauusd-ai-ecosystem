@@ -58,7 +58,7 @@ def main():
         print("No valid SMC liquidity sweep setup right now.")
         return
 
-    # डुप्लीकेट अलर्ट रोकना (एक ही दिशा में 2 घंटे के भीतर दोबारा मैसेज न जाए)
+    # डुप्लीकेट अलर्ट रोकना (2 घंटे के भीतर एक ही दिशा में दोबारा अलर्ट नहीं जाएगा)
     last_state = load_last_state()
     now_ts = datetime.now(timezone.utc).timestamp()
     if last_state.get("signal") == setup["signal"] and (now_ts - last_state.get("timestamp", 0)) < 7200:
