@@ -21,9 +21,9 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
     dxy_change = dxy_1h["close"].iloc[-1] - dxy_1h["close"].iloc[-4]
     dxy_bias = "BULLISH (Gold Negative)" if dxy_change > 0 else "BEARISH (Gold Positive)"
 
-    # 3. 15m Liquidity Sweep Detection (पिछली 12 कैंडल्स के High/Low का स्वीप)
+    # 3. 15m Liquidity Sweep Detection
     recent_15m = gold_15m.iloc[-14:-2]
-    prev_candle = gold_15m.iloc[-2]  # कन्फर्म बंद कैंडल
+    prev_candle = gold_15m.iloc[-2]
     curr_price = gold_15m["close"].iloc[-1]
     atr = calculate_atr(gold_15m)
 
@@ -32,7 +32,7 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
 
     signal = None
 
-    # SELL Setup: 15m पर ऊपर की लिक्विडिटी स्वीप (Sweep High & Close Below) + DXY कमज़ोर न हो
+    # SELL Setup: 15m पर ऊपर की लिक्विडिटी स्वीप
     if prev_candle["high"] > swing_high and prev_candle["close"] < swing_high:
         signal = "SELL"
         entry = round(curr_price, 2)
@@ -42,7 +42,7 @@ def analyze_setup(gold_1h, gold_15m, dxy_1h, news_list):
         tp2 = round(entry - (risk * 2.5), 2)
         tp3 = round(entry - (risk * 4.0), 2)
 
-    # BUY Setup: 15m पर नीचे की लिक्विडिटी स्वीप (Sweep Low & Close Above)
+    # BUY Setup: 15m पर नीचे की लिक्विडिटी स्वीप
     elif prev_candle["low"] < swing_low and prev_candle["close"] > swing_low:
         signal = "BUY"
         entry = round(curr_price, 2)
