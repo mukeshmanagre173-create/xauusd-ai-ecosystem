@@ -1,0 +1,35 @@
+name: Daily YouTube Tutorial Generator
+
+on:
+  schedule:
+    - cron: '30 3 * * *'  # रोज़ सुबह 9:00 AM IST पर नया वीडियो बनाकर Approval के लिए भेजेगा
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-video:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install FFmpeg & Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+      - name: Generate Video & Send to Telegram
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+        run: python youtube_pipeline.py generate
+      - name: Save Pending State & Media
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add pending_upload.json final_tutorial.mp4 thumbnail.jpg || true
+          git commit -m "Save pending YouTube video for approval" || exit 0
+          git push
