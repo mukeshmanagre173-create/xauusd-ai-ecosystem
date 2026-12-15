@@ -1,0 +1,136 @@
+import os
+import json
+import asyncio
+import edge_tts
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from moviepy.editor import VideoFileClip, AudioFileClip
+from google import genai
+
+GEMINI_KEY = os.getenv("GEMINI_API_KEY")
+VOICE = "hi-IN-MadhurNeural"
+SHORTS_STATE_FILE = "shorts_progress.json"
+
+SHORTS_STRATEGIES = [
+    "London Session Open Breakout Strategy in XAUUSD",
+    "Asian Range Liquidity Sweep Trap in Gold",
+    "Fair Value Gap (FVG) Sniper Entry Setup",
+    "50 EMA + Market Structure Shift (MSS) Scalping",
+    "DXY Divergence Secret for XAUUSD Reversals",
+    "Order Block + Fibonacci 61.8% Golden Zone",
+    "NY Session Killzone Stop-Hunt Strategy",
+    "Double Top Liquidity Grab vs Real Breakout",
+    "1:3 Risk-Reward Rule to Save Your Gold Account",
+    "How to Avoid Fake Breakouts Before USD News"
+]
+
+def get_next_strategy():
+    idx = 0
+    if os.path.exists(SHORTS_STATE_FILE):
+        with open(SHORTS_STATE_FILE, "r") as f:
+            idx = json.load(f).get("next_idx", 0)
+    strategy = SHORTS_STRATEGIES[idx % len(SHORTS_STRATEGIES)]
+    return idx, strategy
+
+def save_next_strategy(idx):
+    with open(SHORTS_STATE_FILE, "w") as f:
+        json.dump({"next_idx": idx + 1}, f)
+
+def generate_short_script(strategy):
+    client = genai.Client(api_key=GEMINI_KEY)
+    prompt = f"""
+    Create a high-retention 45-second YouTube Shorts script in Devanagari Hinglish (Hindi + English trading terms) on: "{strategy}".
+    Return ONLY valid JSON:
+    {{
+        "title": "Catchy YouTube Shorts Title with #Shorts (under 65 chars)",
+        "hook_text": "3-4 WORD BOLD HOOK (e.g. GOLD TRAP SECRET)",
+        "narration": "Crisp 95-word energetic educational script in Devanagari Hinglish for Madhur voiceover. Start with a strong hook, explain the 3-step strategy clearly, and end with a brief educational disclaimer.",
+        "steps": ["STEP 1: Mark Key Level", "STEP 2: Wait for Liquidity Sweep", "STEP 3: Enter with Strict SL"],
+        "description": "Short Hinglish description with hashtags #XAUUSD #ForexTrading #SMC #Shorts and educational disclaimer.",
+        "tags": ["XAUUSD", "Shorts", "Forex Strategy", "Gold Trading", "SMC Hindi"]
+    }}
+    """
+    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    raw = res.text.strip()
+    if raw.startswith("```json"):
+        raw = raw[7:-3].strip()
+    elif raw.startswith("```"):
+        raw = raw[3:-3].strip()
+    return json.loads(raw)
+
+async def _tts(text, out_file):
+    comm = edge_tts.Communicate(text, VOICE, rate="+2%")
+    await comm.save(out_file)
+
+def build_9_16_short(slot="morning"):
+    idx, strategy = get_next_strategy()
+    print(f"Building 9:16 Short ({slot}): {strategy}")
+    data = generate_short_script(strategy)
+
+    audio_file = f"short_{slot}_voice.mp3"
+    asyncio.run(_tts(data["narration"], audio_file))
+
+    audio_clip = AudioFileClip(audio_file)
+    duration = min(audio_clip.duration + 0.8, 58.0)  # हमेशा 60 सेकंड से कम रहे
+    fps = 15
+    total_frames = int(duration * fps)
+
+    np.random.seed(idx + 10)
+    prices = [2640.0]
+    for _ in range(44):
+        prices.append(prices[-1] + np.random.uniform(-5.0, 5.8))
+
+    # 9:16 वर्टिकल साइज (1080x1920)
+    fig, ax = plt.subplots(figsize=(9, 16), dpi=120)
+    fig.patch.set_facecolor("#090D16")
+    ax.set_facecolor("#090D16")
+
+    def update(frame):
+        ax.clear()
+        ax.set_facecolor("#090D16")
+        prog = min(int((frame / total_frames) * len(prices)) + 2, len(prices))
+        x = np.arange(prog)
+        y = prices[:prog]
+
+        ax.plot(x, y, color="#FACC15", linewidth=4)
+        ax.fill_between(x, y, min(prices) - 4, color="#FACC15", alpha=0.15)
+        ax.grid(color="#1E293B", linestyle="--", linewidth=0.8)
+        ax.tick_params(colors="#64748B", labelsize=12)
+
+        # टॉप हुक बैनर
+        ax.text(0.5, 0.92, data["hook_text"].upper(), transform=ax.transAxes,
+                color="#090D16", fontsize=22, fontweight="bold", ha="center",
+                bbox=dict(facecolor="#FACC15", edgecolor="none", boxstyle="round,pad=0.6"))
+
+        ax.text(0.5, 0.85, strategy, transform=ax.transAxes,
+                color="#FFFFFF", fontsize=15, fontweight="bold", ha="center", wrap=True)
+
+        # नीचे स्टेप-बाय-स्टेप कार्ड
+        steps = data.get("steps", [])
+        if steps:
+            s_idx = min(int((frame / total_frames) * len(steps)), len(steps) - 1)
+            ax.text(0.5, 0.14, steps[s_idx], transform=ax.transAxes,
+                    color="#38BDF8", fontsize=18, fontweight="bold", ha="center",
+                    bbox=dict(facecolor="#1E293B", edgecolor="#38BDF8", linewidth=2, boxstyle="round,pad=0.6"))
+
+        ax.text(0.5, 0.04, "Educational Only | Not Financial Advice",
+                transform=ax.transAxes, color="#94A3B8", fontsize=12, ha="center")
+
+    ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=1000/fps)
+    raw_vid = f"raw_short_{slot}.mp4"
+    ani.save(raw_vid, writer="ffmpeg", fps=fps)
+    plt.close(fig)
+
+    final_vid = f"short_{slot}.mp4"
+    clip = VideoFileClip(raw_vid).set_audio(audio_clip).subclip(0, duration)
+    clip.write_videofile(final_vid, codec="libx264", audio_codec="aac", fps=fps, logger=None)
+
+    return {
+        "type": "short",
+        "slot": slot,
+        "idx": idx,
+        "topic": strategy,
+        "lesson": data,
+        "video_path": final_vid
+    }
