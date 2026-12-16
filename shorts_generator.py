@@ -51,7 +51,7 @@ def generate_short_script(strategy):
         "tags": ["XAUUSD", "Shorts", "Forex Strategy", "Gold Trading", "SMC Hindi"]
     }}
     """
-    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     raw = res.text.strip()
     if raw.startswith("```json"):
         raw = raw[7:-3].strip()
@@ -72,7 +72,7 @@ def build_9_16_short(slot="morning"):
     asyncio.run(_tts(data["narration"], audio_file))
 
     audio_clip = AudioFileClip(audio_file)
-    duration = min(audio_clip.duration + 0.8, 58.0)  # हमेशा 60 सेकंड से कम रहे
+    duration = min(audio_clip.duration + 0.8, 58.0)
     fps = 15
     total_frames = int(duration * fps)
 
@@ -81,7 +81,6 @@ def build_9_16_short(slot="morning"):
     for _ in range(44):
         prices.append(prices[-1] + np.random.uniform(-5.0, 5.8))
 
-    # 9:16 वर्टिकल साइज (1080x1920)
     fig, ax = plt.subplots(figsize=(9, 16), dpi=120)
     fig.patch.set_facecolor("#090D16")
     ax.set_facecolor("#090D16")
@@ -98,7 +97,6 @@ def build_9_16_short(slot="morning"):
         ax.grid(color="#1E293B", linestyle="--", linewidth=0.8)
         ax.tick_params(colors="#64748B", labelsize=12)
 
-        # टॉप हुक बैनर
         ax.text(0.5, 0.92, data["hook_text"].upper(), transform=ax.transAxes,
                 color="#090D16", fontsize=22, fontweight="bold", ha="center",
                 bbox=dict(facecolor="#FACC15", edgecolor="none", boxstyle="round,pad=0.6"))
@@ -106,7 +104,6 @@ def build_9_16_short(slot="morning"):
         ax.text(0.5, 0.85, strategy, transform=ax.transAxes,
                 color="#FFFFFF", fontsize=15, fontweight="bold", ha="center", wrap=True)
 
-        # नीचे स्टेप-बाय-स्टेप कार्ड
         steps = data.get("steps", [])
         if steps:
             s_idx = min(int((frame / total_frames) * len(steps)), len(steps) - 1)
