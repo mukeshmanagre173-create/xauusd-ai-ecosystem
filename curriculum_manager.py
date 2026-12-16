@@ -1,4 +1,5 @@
 import os
+import time
 import json
 from google import genai
 
@@ -32,8 +33,20 @@ def advance_day_index(current_index):
     with open(PROGRESS_FILE, "w") as f:
         json.dump({"next_day_index": current_index + 1}, f)
 
-def generate_lesson_content(topic):
+def call_gemini_with_retry(prompt):
     client = genai.Client(api_key=GEMINI_KEY)
+    models = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    for attempt in range(4):
+        model_name = models[attempt % len(models)]
+        try:
+            res = client.models.generate_content(model=model_name, contents=prompt)
+            return res.text.strip()
+        except Exception as e:
+            print(f"Attempt {attempt+1} ({model_name}) busy: {e}. Retrying in 6s...")
+            time.sleep(6)
+    raise RuntimeError("Gemini servers are temporarily overloaded after 4 retries.")
+
+def generate_lesson_content(topic):
     prompt = f"""
     You are 'Mukesh', a calm, expert XAUUSD trading mentor. Create a structured 16:9 YouTube tutorial package for: "{topic}".
     Return ONLY valid JSON with these exact keys:
@@ -46,11 +59,7 @@ def generate_lesson_content(topic):
         "tags": ["XAUUSD", "Forex Trading Hindi", "Gold Trading", "SMC Trading", "Price Action"]
     }}
     """
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt
-    )
-    raw = response.text.strip()
+    raw = call_gemini_with_retry(prompt)
     if raw.startswith("```json"):
         raw = raw[7:-3].strip()
     elif raw.startswith("```"):
