@@ -2,8 +2,8 @@ name: Check Approval & Upload to YouTube
 
 on:
   schedule:
-    - cron: '*/10 * * * *'  # हर 10 मिनट में चेक करेगा कि आपने Approve बटन दबाया या नहीं
-  workflow_dispatch:          # आप बटन दबाने के तुरंत बाद मैनुअली भी चला सकते हैं
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,13 +20,14 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install FFmpeg & Dependencies
+      - name: Install FFmpeg & Hindi Fonts
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-indic
           pip install -r requirements.txt
 
       - name: Check Telegram Approval & Upload
         env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
