@@ -14,6 +14,9 @@ from google import genai
 
 plt.rcParams["font.family"] = "sans-serif"
 plt.rcParams["font.sans-serif"] = ["Noto Sans Devanagari", "DejaVu Sans"]
+import matplotlib.font_manager as fm
+fm._load_fontmanager(try_read_cache=False)
+
 
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 VOICE = "hi-IN-MadhurNeural"
