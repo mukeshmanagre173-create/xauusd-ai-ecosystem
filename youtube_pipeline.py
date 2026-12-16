@@ -133,7 +133,7 @@ def upload_to_youtube(item):
             videoId=video_id,
             media_body=MediaFileUpload(item["thumb_path"], mimetype="image/jpeg")
         ).execute()
-        advance_day_index(item["day_idx"])
+        advance_day_index(item["day_idx"], item["topic"])
     elif item["type"] == "short":
         save_next_strategy(item["idx"])
 
