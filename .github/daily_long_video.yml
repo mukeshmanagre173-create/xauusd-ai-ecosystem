@@ -1,0 +1,41 @@
+name: Daily Long Tutorial (16:9)
+
+on:
+  schedule:
+    - cron: '30 3 * * *'  # रोज़ सुबह 9:00 AM IST पर 16:9 वीडियो बनाएगा
+  workflow_dispatch:          # कभी भी मैनुअली चलाने के लिए
+
+permissions:
+  contents: write
+
+jobs:
+  generate-long-video:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg & Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+
+      - name: Generate 16:9 Tutorial & Send to Telegram
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+        run: python youtube_pipeline.py long
+
+      - name: Save Pending Queue & Media
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add approval_queue.json final_tutorial.mp4 thumbnail.jpg || true
+          git commit -m "Queue 16:9 tutorial video for approval" || exit 0
+          git push
