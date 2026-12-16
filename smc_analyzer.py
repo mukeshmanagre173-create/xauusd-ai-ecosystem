@@ -80,7 +80,7 @@ def generate_ai_commentary(signal, entry, sl, tp1, tp2, tp3, h1_trend, dxy_bias,
         Keep it short, direct, and easy to read on mobile.
         """
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=prompt
         )
         return response.text.strip()
