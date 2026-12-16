@@ -1,4 +1,5 @@
 import os
+import time
 import json
 import asyncio
 import edge_tts
@@ -37,8 +38,20 @@ def save_next_strategy(idx):
     with open(SHORTS_STATE_FILE, "w") as f:
         json.dump({"next_idx": idx + 1}, f)
 
-def generate_short_script(strategy):
+def call_gemini_with_retry(prompt):
     client = genai.Client(api_key=GEMINI_KEY)
+    models = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    for attempt in range(4):
+        model_name = models[attempt % len(models)]
+        try:
+            res = client.models.generate_content(model=model_name, contents=prompt)
+            return res.text.strip()
+        except Exception as e:
+            print(f"Attempt {attempt+1} ({model_name}) busy: {e}. Retrying in 6s...")
+            time.sleep(6)
+    raise RuntimeError("Gemini servers are temporarily overloaded after 4 retries.")
+
+def generate_short_script(strategy):
     prompt = f"""
     Create a high-retention 45-second YouTube Shorts script in Devanagari Hinglish (Hindi + English trading terms) on: "{strategy}".
     Return ONLY valid JSON:
@@ -51,8 +64,7 @@ def generate_short_script(strategy):
         "tags": ["XAUUSD", "Shorts", "Forex Strategy", "Gold Trading", "SMC Hindi"]
     }}
     """
-    res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    raw = res.text.strip()
+    raw = call_gemini_with_retry(prompt)
     if raw.startswith("```json"):
         raw = raw[7:-3].strip()
     elif raw.startswith("```"):
