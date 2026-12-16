@@ -2,8 +2,8 @@ name: Daily Long Tutorial (16:9)
 
 on:
   schedule:
-    - cron: '30 3 * * *'  # रोज़ सुबह 9:00 AM IST पर 16:9 वीडियो बनाएगा
-  workflow_dispatch:          # कभी भी मैनुअली चलाने के लिए
+    - cron: '30 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,9 +20,9 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install FFmpeg & Dependencies
+      - name: Install FFmpeg & Hindi Fonts
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-indic
           pip install -r requirements.txt
 
       - name: Generate 16:9 Tutorial & Send to Telegram
