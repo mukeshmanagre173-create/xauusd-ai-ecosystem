@@ -6,31 +6,18 @@ from google import genai
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 PROGRESS_FILE = "course_progress.json"
 
-SYLLABUS = [
-    "Master Support & Resistance Levels (4 Secret Rules + Strategy)",
-    "How to Identify Institutional Liquidity Traps & Stop-Loss Hunting",
-    "Smart Money Order Blocks & Fair Value Gaps (FVG) Masterclass",
-    "Market Structure Shift (MSS) & Trend Reversal Confirmation",
-    "DXY (Dollar Index) Correlation Strategy for XAUUSD Traders",
-    "Candlestick Psychology: Engulfing, Pin Bar & Rejection Secrets",
-    "London & New York Session Breakout vs Fakeout Strategy",
-    "Fibonacci 61.8% Golden Zone + Price Action Confluence",
-    "How to Trade High-Impact USD News (CPI & NFP) Without Blowing Account",
-    "Complete Risk Management & 1:3 Risk-Reward Blueprint"
+CORE_SYLLABUS = [
+    "Day 1: What is Forex Trading & How XAUUSD (Gold) Moves",
+    "Day 2: Understanding Pips, Lot Size, Spread & Leverage in Gold",
+    "Day 3: Japanese Candlestick Psychology & Rejection Wicks",
+    "Day 4: Master Support & Resistance Levels (4 Secret Rules)",
+    "Day 5: Trendlines, Market Structure & Break of Structure (BOS)",
+    "Day 6: 20 EMA + Price Action 3-Confirmation Strategy",
+    "Day 7: Institutional Liquidity Traps & Stop-Loss Hunting",
+    "Day 8: Smart Money Order Blocks & Fair Value Gaps (FVG)",
+    "Day 9: DXY Correlation & Trading High-Impact USD News Safely",
+    "Day 10: Complete Risk Management & 1:3 Risk-Reward Blueprint"
 ]
-
-def get_today_topic():
-    day_index = 0
-    if os.path.exists(PROGRESS_FILE):
-        with open(PROGRESS_FILE, "r") as f:
-            data = json.load(f)
-            day_index = data.get("next_day_index", 0)
-    topic = SYLLABUS[day_index % len(SYLLABUS)]
-    return day_index, topic
-
-def advance_day_index(current_index):
-    with open(PROGRESS_FILE, "w") as f:
-        json.dump({"next_day_index": current_index + 1}, f)
 
 def call_gemini_with_retry(prompt):
     client = genai.Client(api_key=GEMINI_KEY)
@@ -45,15 +32,56 @@ def call_gemini_with_retry(prompt):
             time.sleep(6)
     raise RuntimeError("Gemini servers temporarily busy.")
 
+def get_today_topic():
+    day_index = 0
+    covered = []
+    if os.path.exists(PROGRESS_FILE):
+        with open(PROGRESS_FILE, "r") as f:
+            data = json.load(f)
+            day_index = data.get("next_day_index", 0)
+            covered = data.get("covered_topics", [])
+
+    # पहले 10 दिन फिक्स्ड फाउंडेशन कोर्स चलेगा
+    if day_index < len(CORE_SYLLABUS):
+        topic = CORE_SYLLABUS[day_index]
+    else:
+        # Day 11 के बाद बॉट खुद अगला एडवांस/प्रो टॉपिक चुनेगा जो पहले कभी न बना हो
+        day_num = day_index + 1
+        level = "Intermediate Price Action" if day_num <= 25 else ("Advanced Smart Money Concepts (SMC)" if day_num <= 50 else "Pro Institutional XAUUSD & Psychology")
+        recent_history = ", ".join(covered[-20:])
+        prompt = f"""
+        You are designing an infinite 0-to-Advanced Forex & XAUUSD YouTube Academy.
+        Today is Day {day_num} (Level: {level}).
+        Already covered topics: [{recent_history}].
+        Generate ONE brand-new, high-demand, specific YouTube tutorial topic title in English starting with 'Day {day_num}: '.
+        Return ONLY the topic title string, nothing else.
+        """
+        topic = call_gemini_with_retry(prompt).replace('"', '').strip()
+
+    return day_index, topic
+
+def advance_day_index(current_index, completed_topic=""):
+    covered = []
+    if os.path.exists(PROGRESS_FILE):
+        with open(PROGRESS_FILE, "r") as f:
+            covered = json.load(f).get("covered_topics", [])
+    if completed_topic:
+        covered.append(completed_topic)
+    with open(PROGRESS_FILE, "w") as f:
+        json.dump({
+            "next_day_index": current_index + 1,
+            "covered_topics": covered[-100:]  # आखिरी 100 टॉपिक्स याद रखेगा
+        }, f, indent=2)
+
 def generate_lesson_content(topic):
     prompt = f"""
     You are an elite Hindi/Hinglish Price Action & XAUUSD trading educator (like 'Pricelesson Hindi').
     Create a structured, high-retention 16:9 YouTube Masterclass script for: "{topic}".
     Follow this exact 5-part teaching structure:
     1. Hook & Mistake: Explain why 90% beginners fail by drawing messy multiple lines on charts.
-    2. Secret Rules (Rule 1 to 4): Explain Multiple Rejections, Strong Swing High/Low, Role Reversal (Break & Retest), and Near-Price Zones (Zones vs thin lines).
+    2. Secret Rules (Rule 1 to 4): Explain Multiple Rejections, Strong Swing High/Low, Role Reversal (Break & Retest), and Near-Price Zones.
     3. 3-Confirmation High-Win Strategy: Combine Key Zone + Reversal Candlestick + 20 EMA Crossover.
-    4. Exact SL & Target Placement: Place SL safely beyond the zone (not just candle wick) and target the next key level.
+    4. Exact SL & Target Placement: Place SL safely beyond the zone and target the next key level.
     5. Brief educational disclaimer at the end.
 
     Return ONLY valid JSON:
@@ -68,8 +96,8 @@ def generate_lesson_content(topic):
             "STRATEGY: Zone + Reversal Candle + 20 EMA",
             "EXECUTION: Safe SL Beyond Zone & 1:3 Target"
         ],
-        "description": "Master {topic} in Hindi/Hinglish! Learn the 4 secret rules, avoid common beginner mistakes, and apply the 3-confirmation trading strategy on XAUUSD. Educational purpose only.",
-        "tags": ["Support and Resistance", "Price Action Trading Hindi", "XAUUSD Strategy", "TradingView Tutorial", "Forex Hindi"]
+        "description": "Master {topic} in Hindi/Hinglish! Learn the secret rules, avoid common beginner mistakes, and apply the 3-confirmation trading strategy on XAUUSD. Educational purpose only.",
+        "tags": ["XAUUSD", "Price Action Trading Hindi", "Forex Trading", "SMC Strategy", "TradingView Tutorial"]
     }}
     """
     raw = call_gemini_with_retry(prompt)
@@ -78,3 +106,4 @@ def generate_lesson_content(topic):
     elif raw.startswith("```"):
         raw = raw[3:-3].strip()
     return json.loads(raw)
+
