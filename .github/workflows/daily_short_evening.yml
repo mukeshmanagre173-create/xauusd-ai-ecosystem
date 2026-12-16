@@ -2,7 +2,7 @@ name: Daily Evening Short (5:30 PM IST)
 
 on:
   schedule:
-    - cron: '0 11 * * *'  # शाम 4:30 PM IST पर बनकर Approval के लिए आएगा (ताकि 5:30 PM तक अपलोड हो जाए)
+    - cron: '0 11 * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,14 +12,19 @@ jobs:
   build-evening-short:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install FFmpeg & Packages
+
+      - name: Install FFmpeg & Hindi Fonts
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-indic
           pip install -r requirements.txt
+
       - name: Generate Evening Short
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
@@ -27,6 +32,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
         run: python youtube_pipeline.py short_evening
+
       - name: Save Queue
         run: |
           git config --local user.email "action@github.com"
