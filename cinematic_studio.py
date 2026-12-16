@@ -20,14 +20,12 @@ def build_thumbnail(headline, topic, thumb_path="thumbnail.jpg"):
     img = Image.new("RGB", (1280, 720), color=(12, 16, 24))
     draw = ImageDraw.Draw(img)
     
-    # गोल्डन बॉर्डर और एक्सेंट
     draw.rectangle([20, 20, 1260, 700], outline=(212, 175, 55), width=6)
     draw.rectangle([60, 80, 420, 135], fill=(212, 175, 55))
     
     font_small = ImageFont.load_default()
-    draw.text((80, 98), "XAUUSD AI ACADEMY | 0 TO PRO", fill=(12, 16, 24))
+    draw.text((80, 98), "XAUUSD AI ACADEMY | 0 TO PRO", fill=(12, 16, 24), font=font_small)
     
-    # मुख्य हेडलाइन और टॉपिक (बड़े आकार में)
     draw.text((70, 220), headline.upper(), fill=(255, 255, 255))
     draw.text((70, 340), topic, fill=(212, 175, 55))
     draw.text((70, 580), "SMC • LIQUIDITY • PRICE ACTION • RISK MANAGEMENT", fill=(160, 175, 195))
@@ -37,11 +35,12 @@ def build_thumbnail(headline, topic, thumb_path="thumbnail.jpg"):
 
 def build_cinematic_video(lesson_data, audio_path, video_path="final_tutorial.mp4"):
     audio_clip = AudioFileClip(audio_path)
-    duration = audio_clip.duration + 1.5
-    fps = 15
-    total_frames = int(duration * fps)
+    safe_duration = max(audio_clip.duration - 0.15, 5.0)
+    audio_clip = audio_clip.subclip(0, safe_duration)
 
-    # सिंथेटिक प्राइस एक्शन चार्ट डेटा (शैक्षिक उदाहरण के लिए)
+    fps = 15
+    total_frames = int(safe_duration * fps) + 2
+
     np.random.seed(42)
     prices = [2650.0]
     for _ in range(59):
@@ -63,7 +62,6 @@ def build_cinematic_video(lesson_data, audio_path, video_path="final_tutorial.mp
         ax.grid(color="#1E293B", linestyle="--", linewidth=0.8)
         ax.tick_params(colors="#94A3B8")
         
-        # हेडर और बुलेट पॉइंट्स
         ax.set_title(lesson_data["title"], color="#FFFFFF", fontsize=18, fontweight="bold", pad=20)
         points = lesson_data.get("chart_points", [])
         active_idx = min(int((frame / total_frames) * len(points)), len(points) - 1) if points else 0
@@ -72,7 +70,6 @@ def build_cinematic_video(lesson_data, audio_path, video_path="final_tutorial.mp
                     color="#38BDF8", fontsize=14, fontweight="bold",
                     bbox=dict(facecolor="#1E293B", edgecolor="#38BDF8", boxstyle="round,pad=0.5"))
 
-        # शैक्षिक डिस्क्लेमर टिकर
         ax.text(0.5, 0.03, "Educational Purpose Only | Not Financial Advice | XAUUSD AI Academy",
                 transform=ax.transAxes, color="#94A3B8", fontsize=11, ha="center")
 
@@ -81,6 +78,9 @@ def build_cinematic_video(lesson_data, audio_path, video_path="final_tutorial.mp
     ani.save(raw_video, writer="ffmpeg", fps=fps)
     plt.close(fig)
 
-    video_clip = VideoFileClip(raw_video).set_audio(audio_clip)
+    video_clip = VideoFileClip(raw_video).subclip(0, safe_duration).set_audio(audio_clip)
     video_clip.write_videofile(video_path, codec="libx264", audio_codec="aac", fps=fps, logger=None)
+
+    video_clip.close()
+    audio_clip.close()
     return video_path
