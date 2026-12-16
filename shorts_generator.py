@@ -12,6 +12,9 @@ from matplotlib.patches import Rectangle
 from moviepy.editor import VideoFileClip, AudioFileClip, CompositeAudioClip
 from google import genai
 
+plt.rcParams["font.family"] = "sans-serif"
+plt.rcParams["font.sans-serif"] = ["Noto Sans Devanagari", "DejaVu Sans"]
+
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 VOICE = "hi-IN-MadhurNeural"
 SHORTS_STATE_FILE = "shorts_progress.json"
@@ -177,8 +180,8 @@ def build_9_16_short(slot="morning"):
             ax.text(0.5, 0.89, "BUY OR SELL ?", transform=ax.transAxes,
                     color="#FFFFFF", fontsize=28, fontweight="bold", ha="center",
                     bbox=dict(facecolor="#2962FF", edgecolor="none", boxstyle="round,pad=0.5"))
-            ax.text(0.5, 0.81, f"⏱ {countdown}s", transform=ax.transAxes,
-                    color="#FACC15", fontsize=34, fontweight="bold", ha="center")
+            ax.text(0.5, 0.81, f"TIME: {countdown}s", transform=ax.transAxes,
+                    color="#FACC15", fontsize=32, fontweight="bold", ha="center")
             ax.text(0.28, 0.15, "BUY", transform=ax.transAxes, color="#FFFFFF", fontsize=22, fontweight="bold",
                     ha="center", bbox=dict(facecolor="#089981", edgecolor="none", boxstyle="round,pad=0.55"))
             ax.text(0.72, 0.15, "SELL", transform=ax.transAxes, color="#FFFFFF", fontsize=22, fontweight="bold",
@@ -246,7 +249,7 @@ def build_9_16_short(slot="morning"):
                     bbox=dict(facecolor="#089981", edgecolor="none", boxstyle="round,pad=0.3"))
 
             if visible_candles >= 34:
-                ax.text(0.5, 0.87, "TARGET HIT 🎯", transform=ax.transAxes,
+                ax.text(0.5, 0.87, "TARGET HIT!", transform=ax.transAxes,
                         color="#FFFFFF", fontsize=26, fontweight="bold", ha="center",
                         bbox=dict(facecolor="#089981", edgecolor="none", boxstyle="round,pad=0.5"))
 
