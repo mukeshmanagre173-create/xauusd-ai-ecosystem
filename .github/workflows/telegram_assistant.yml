@@ -2,7 +2,7 @@ name: Telegram AI Hinglish Assistant
 
 on:
   schedule:
-    - cron: '*/2 * * * *'
+    - cron: '*/3 * * * *'
   workflow_dispatch:
 
 permissions:
