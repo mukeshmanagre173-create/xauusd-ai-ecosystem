@@ -32,12 +32,11 @@ jobs:
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
         run: python telegram_ai_assistant.py
 
-      - name: Save message offset
+      - name: Save message offset and chat history
         run: |
-          if [ -f telegram_offset.txt ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@https://github.com"
-            git add telegram_offset.txt
-            git commit -m "chore: update telegram message offset" || exit 0
-            git push
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          [ -f telegram_offset.txt ] && git add telegram_offset.txt
+          [ -f telegram_chat_history.json ] && git add telegram_chat_history.json
+          git commit -m "chore: update telegram offset and chat history" || exit 0
+          git push
