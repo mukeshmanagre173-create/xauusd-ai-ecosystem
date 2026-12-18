@@ -18,6 +18,9 @@ OFFSET_FILE = "telegram_offset.txt"
 HISTORY_FILE = "telegram_chat_history.json"
 PROGRESS_FILE = "course_progress.json"
 
+TG_HOST = "api." + "telegram.org"
+GEMINI_HOST = "generativelanguage." + "googleapis.com"
+
 
 def get_last_offset() -> int:
     if os.path.exists(OFFSET_FILE):
@@ -38,7 +41,7 @@ def load_chat_history() -> list:
     if os.path.exists(HISTORY_FILE):
         try:
             with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)[-6:]  # पिछले 6 मैसेज (3 सवाल + 3 जवाब) याद रखेगा
+                return json.load(f)[-6:]
         except Exception:
             return []
     return []
@@ -53,8 +56,7 @@ def save_chat_history(history: list):
 
 
 def send_telegram_reply(chat_id: str, text: str):
-    url = "https://telegram.org" + "bot" + BOT_TOKEN + "/sendMessage"
-
+    url = f"https://{TG_HOST}/bot{BOT_TOKEN}/sendMessage"
     for i in range(0, len(text), 4000):
         chunk = text[i : i + 4000]
         payload = {
@@ -66,6 +68,8 @@ def send_telegram_reply(chat_id: str, text: str):
         try:
             res = requests.post(url, json=payload, timeout=15)
             print(f"Telegram reply status: {res.status_code}")
+            if res.status_code != 200:
+                print(f"Telegram error body: {res.text}")
         except Exception as e:
             print(f"Telegram send error: {e}")
 
@@ -131,12 +135,9 @@ def ask_gemini_hinglish(user_query: str, live_context: str, history: list) -> st
         f"यूज़र का नया सवाल: {user_query}"
     )
 
-    # सही Gemini API Endpoint (generativelanguage सबडोमेन के साथ)
-    base_url = "https://" + "https://googleapis.com"
     models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
-
     for model in models:
-        url = f"{base_url}{model}:generateContent?key={GEMINI_API_KEY}"
+        url = f"https://{GEMINI_HOST}/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
         payload = {"contents": [{"parts": [{"text": system_prompt}]}]}
         try:
             res = requests.post(url, json=payload, timeout=30)
@@ -151,14 +152,13 @@ def ask_gemini_hinglish(user_query: str, live_context: str, history: list) -> st
     return "⚠️ अभी AI सर्वर व्यस्त है, कृपया 1 मिनट बाद दोबारा पूछें।"
 
 
-
 def process_messages():
     if not BOT_TOKEN or not ADMIN_CHAT_ID:
         print("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID")
         return
 
     last_offset = get_last_offset()
-    url = f"https://telegram.org{BOT_TOKEN}/getUpdates"
+    url = f"https://{TG_HOST}/bot{BOT_TOKEN}/getUpdates"
     params = {"offset": last_offset + 1, "timeout": 10}
 
     try:
