@@ -15,6 +15,7 @@ ADMIN_CHAT_ID = str(os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")).strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
 OFFSET_FILE = "telegram_offset.txt"
+HISTORY_FILE = "telegram_chat_history.json"
 PROGRESS_FILE = "course_progress.json"
 
 
@@ -33,8 +34,26 @@ def save_last_offset(offset: int):
         f.write(str(offset))
 
 
+def load_chat_history() -> list:
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)[-6:]  # पिछले 6 मैसेज (3 सवाल + 3 जवाब) याद रखेगा
+        except Exception:
+            return []
+    return []
+
+
+def save_chat_history(history: list):
+    try:
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(history[-6:], f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"History save error: {e}")
+
+
 def send_telegram_reply(chat_id: str, text: str):
-    url = "https://telegram.org" + BOT_TOKEN + "/sendMessage"
+    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
     for i in range(0, len(text), 4000):
         chunk = text[i : i + 4000]
         payload = {
@@ -45,7 +64,7 @@ def send_telegram_reply(chat_id: str, text: str):
         }
         try:
             res = requests.post(url, json=payload, timeout=15)
-            print(f"Reply status: {res.status_code}")
+            print(f"Telegram reply status: {res.status_code}")
         except Exception as e:
             print(f"Telegram send error: {e}")
 
@@ -64,7 +83,7 @@ def get_ecosystem_context() -> str:
 
             xau = data.get("xau_price", "N/A")
             dxy = data.get("dxy_price", "N/A")
-            context_parts.append(f"Live Market Data: XAUUSD = {xau}, DXY = {dxy}")
+            context_parts.append(f"Live Market Data: XAUUSD (Gold) = {xau}, DXY = {dxy}")
 
             if smc_analyzer and data:
                 sig = (
@@ -72,7 +91,7 @@ def get_ecosystem_context() -> str:
                     if hasattr(smc_analyzer, "analyze_smc")
                     else smc_analyzer.analyze(data)
                 )
-                context_parts.append(f"SMC Analyzer Status: {sig}")
+                context_parts.append(f"Live SMC Scanner Status: {sig}")
         except Exception as e:
             context_parts.append(f"Live Market Fetch Note: {e}")
 
@@ -84,31 +103,39 @@ def get_ecosystem_context() -> str:
         except Exception as e:
             context_parts.append(f"YouTube Progress Note: {e}")
 
-    return "\n".join(context_parts) if context_parts else "No extra local state available."
+    return "\n".join(context_parts) if context_parts else "No live state available."
 
 
-def ask_gemini_hinglish(user_query: str, live_context: str) -> str:
+def ask_gemini_hinglish(user_query: str, live_context: str, history: list) -> str:
     if not GEMINI_API_KEY:
         return "⚠️ GEMINI_API_KEY सेट नहीं है।"
 
     ist = timezone(timedelta(hours=5, minutes=30))
     now_ist = datetime.now(ist).strftime("%d %b %Y, %I:%M %p IST")
 
+    history_text = ""
+    if history:
+        formatted = [f"{item['role'].upper()}: {item['text']}" for item in history]
+        history_text = "पिछली बातचीत (Context के लिए):\n" + "\n".join(formatted) + "\n\n"
+
     system_prompt = (
-        "तुम 'XAUUSD AI Ecosystem' के स्मार्ट असिस्टेंट हो। "
-        "तुम्हें यूज़र के हर सवाल का जवाब प्राकृतिक Hinglish (देवनागरी हिंदी + ज़रूरी English ट्रेडिंग/टेक्निकल शब्द) में देना है। "
-        "जवाब साफ, छोटा, पॉइंट-टू-पॉइंट और मददगार रखो। HTML टैग्स में केवल <b> और <code> का ही इस्तेमाल करो (कोई अन्य HTML या Markdown टैग न लगाएं)।\n\n"
+        "तुम 'XAUUSD AI Ecosystem' के प्रोफेशनल ट्रेडिंग मेंटर और AI असिस्टेंट हो। "
+        "यूज़र XAUUSD (Gold) ट्रेडिंग, लाइव मार्केट एनालिसिस, प्राइस एक्शन, SMC (Order Block, FVG, Liquidity, CHoCH, BOS), रिस्क मैनेजमेंट, या YouTube कोर्स के किसी भी लेवल (Beginner से Advanced) का सवाल पूछ सकता है। "
+        "तुम्हें हर सवाल का जवाब प्राकृतिक Hinglish (देवनागरी हिंदी + ज़रूरी English ट्रेडिंग शब्द) में देना है। "
+        "जवाब स्पष्ट, सटीक, उदाहरण सहित और आसान भाषा में रखो। "
+        "महत्वपूर्ण नियम: Telegram HTML फॉर्मेटिंग के लिए केवल <b> और <code> टैग्स का ही इस्तेमाल करो (कोई ** या # या अन्य HTML टैग न लगाएं)।\n\n"
         f"वर्तमान समय: {now_ist}\n"
-        f"सिस्टम का ताज़ा डेटा:\n{live_context}\n\n"
-        f"यूज़र का सवाल: {user_query}"
+        f"लाइव सिस्टम व मार्केट डेटा:\n{live_context}\n\n"
+        f"{history_text}"
+        f"यूज़र का नया सवाल: {user_query}"
     )
 
     models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for model in models:
-        url = "https://googleapis.com" + model + ":generateContent?key=" + GEMINI_API_KEY
+        url = f"https://googleapis.com{model}:generateContent?key={GEMINI_API_KEY}"
         payload = {"contents": [{"parts": [{"text": system_prompt}]}]}
         try:
-            res = requests.post(url, json=payload, timeout=25)
+            res = requests.post(url, json=payload, timeout=30)
             if res.status_code == 200:
                 data = res.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"]
@@ -126,7 +153,7 @@ def process_messages():
         return
 
     last_offset = get_last_offset()
-    url = "https://telegram.org" + BOT_TOKEN + "/getUpdates"
+    url = f"https://telegram.org{BOT_TOKEN}/getUpdates"
     params = {"offset": last_offset + 1, "timeout": 10}
 
     try:
@@ -145,6 +172,7 @@ def process_messages():
         return
 
     live_context = None
+    history = load_chat_history()
     new_offset = last_offset
 
     for item in updates:
@@ -166,10 +194,14 @@ def process_messages():
         if live_context is None:
             live_context = get_ecosystem_context()
 
-        reply = ask_gemini_hinglish(user_text, live_context)
+        reply = ask_gemini_hinglish(user_text, live_context, history)
         send_telegram_reply(chat_id, reply)
 
+        history.append({"role": "user", "text": user_text})
+        history.append({"role": "assistant", "text": reply[:600]})
+
     save_last_offset(new_offset)
+    save_chat_history(history)
 
 
 if __name__ == "__main__":
