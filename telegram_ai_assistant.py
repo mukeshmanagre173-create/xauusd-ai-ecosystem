@@ -135,7 +135,15 @@ def ask_gemini_hinglish(user_query: str, live_context: str, history: list) -> st
         f"यूज़र का नया सवाल: {user_query}"
     )
 
-    models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    # आपके प्रोजेक्ट के वर्किंग मॉडल्स को प्राथमिकता दें
+    models = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ]
+    last_error = ""
+
     for model in models:
         url = f"https://{GEMINI_HOST}/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
         payload = {"contents": [{"parts": [{"text": system_prompt}]}]}
@@ -145,11 +153,15 @@ def ask_gemini_hinglish(user_query: str, live_context: str, history: list) -> st
                 data = res.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"]
             else:
-                print(f"Model {model} returned {res.status_code}: {res.text[:200]}")
+                err_msg = res.text[:150].replace("<", "").replace(">", "")
+                last_error = f"{model} ({res.status_code}): {err_msg}"
+                print(last_error)
         except Exception as e:
-            print(f"Gemini error ({model}): {e}")
+            last_error = f"{model} Exception: {str(e)[:120]}"
+            print(last_error)
 
-    return "⚠️ अभी AI सर्वर व्यस्त है, कृपया 1 मिनट बाद दोबारा पूछें।"
+    return f"⚠️ AI रिस्पॉन्स नहीं मिल पाया।\n<b>Debug Info:</b> <code>{last_error}</code>"
+
 
 
 def process_messages():
