@@ -1,0 +1,43 @@
+name: Telegram AI Hinglish Assistant
+
+on:
+  schedule:
+    - cron: '*/2 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Run Telegram AI Assistant
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+        run: python telegram_ai_assistant.py
+
+      - name: Save message offset
+        run: |
+          if [ -f telegram_offset.txt ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@https://github.com"
+            git add telegram_offset.txt
+            git commit -m "chore: update telegram message offset" || exit 0
+            git push
+          fi
