@@ -3,7 +3,6 @@ import json
 import requests
 from datetime import datetime, timezone, timedelta
 
-# आपके मौजूदा मॉड्यूल्स (अगर उपलब्ध हों तो लाइव डेटा के लिए)
 try:
     import twelve_data_client
     import smc_analyzer
@@ -22,7 +21,7 @@ PROGRESS_FILE = "course_progress.json"
 def get_last_offset() -> int:
     if os.path.exists(OFFSET_FILE):
         try:
-            with open(OFFSET_FILE, "r") as f:
+            with open(OFFSET_FILE, "r", encoding="utf-8") as f:
                 return int(f.read().strip())
         except Exception:
             return 0
@@ -30,13 +29,12 @@ def get_last_offset() -> int:
 
 
 def save_last_offset(offset: int):
-    with open(OFFSET_FILE, "w") as f:
+    with open(OFFSET_FILE, "w", encoding="utf-8") as f:
         f.write(str(offset))
 
 
 def send_telegram_reply(chat_id: str, text: str):
-    url = f"https://telegram.org{BOT_TOKEN}/sendMessage"
-    # Telegram की 4096 कैरेक्टर लिमिट का ध्यान रखें
+    url = "https://telegram.org" + BOT_TOKEN + "/sendMessage"
     for i in range(0, len(text), 4000):
         chunk = text[i : i + 4000]
         payload = {
@@ -46,16 +44,15 @@ def send_telegram_reply(chat_id: str, text: str):
             "disable_web_page_preview": True,
         }
         try:
-            requests.post(url, json=payload, timeout=15)
+            res = requests.post(url, json=payload, timeout=15)
+            print(f"Reply status: {res.status_code}")
         except Exception as e:
             print(f"Telegram send error: {e}")
 
 
 def get_ecosystem_context() -> str:
-    """Engine 1 (Live Market) और Engine 2 (YouTube Progress) का ताज़ा डेटा इकट्ठा करता है।"""
     context_parts = []
 
-    # 1. Live XAUUSD & SMC डेटा
     if twelve_data_client:
         try:
             if hasattr(twelve_data_client, "fetch_market_data"):
@@ -79,7 +76,6 @@ def get_ecosystem_context() -> str:
         except Exception as e:
             context_parts.append(f"Live Market Fetch Note: {e}")
 
-    # 2. YouTube Course Progress डेटा
     if os.path.exists(PROGRESS_FILE):
         try:
             with open(PROGRESS_FILE, "r", encoding="utf-8") as f:
@@ -101,7 +97,7 @@ def ask_gemini_hinglish(user_query: str, live_context: str) -> str:
     system_prompt = (
         "तुम 'XAUUSD AI Ecosystem' के स्मार्ट असिस्टेंट हो। "
         "तुम्हें यूज़र के हर सवाल का जवाब प्राकृतिक Hinglish (देवनागरी हिंदी + ज़रूरी English ट्रेडिंग/टेक्निकल शब्द) में देना है। "
-        "जवाब साफ, छोटा, पॉइंट-टू-पॉइंट और मददगार रखो। HTML टैग्स में केवल <b> और <code> का ही इस्तेमाल करो।\n\n"
+        "जवाब साफ, छोटा, पॉइंट-टू-पॉइंट और मददगार रखो। HTML टैग्स में केवल <b> और <code> का ही इस्तेमाल करो (कोई अन्य HTML या Markdown टैग न लगाएं)।\n\n"
         f"वर्तमान समय: {now_ist}\n"
         f"सिस्टम का ताज़ा डेटा:\n{live_context}\n\n"
         f"यूज़र का सवाल: {user_query}"
@@ -109,7 +105,7 @@ def ask_gemini_hinglish(user_query: str, live_context: str) -> str:
 
     models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for model in models:
-        url = f"https://googleapis.com{model}:generateContent?key={GEMINI_API_KEY}"
+        url = "https://googleapis.com" + model + ":generateContent?key=" + GEMINI_API_KEY
         payload = {"contents": [{"parts": [{"text": system_prompt}]}]}
         try:
             res = requests.post(url, json=payload, timeout=25)
@@ -130,7 +126,7 @@ def process_messages():
         return
 
     last_offset = get_last_offset()
-    url = f"https://telegram.org{BOT_TOKEN}/getUpdates"
+    url = "https://telegram.org" + BOT_TOKEN + "/getUpdates"
     params = {"offset": last_offset + 1, "timeout": 10}
 
     try:
@@ -162,7 +158,6 @@ def process_messages():
         chat_id = str(message["chat"]["id"]).strip()
         user_text = message["text"].strip()
 
-        # केवल Admin के मैसेज का ही जवाब दें
         if chat_id != ADMIN_CHAT_ID:
             print(f"Ignored message from unauthorized chat_id: {chat_id}")
             continue
