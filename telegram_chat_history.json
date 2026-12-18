@@ -1,0 +1,26 @@
+[
+  {
+    "role": "user",
+    "text": "abhi kya ho sakta hai gold me"
+  },
+  {
+    "role": "assistant",
+    "text": "⚠️ अभी AI सर्वर व्यस्त है, कृपया 1 मिनट बाद दोबारा पूछें।"
+  },
+  {
+    "role": "user",
+    "text": "/abhi kya ho sakta hai gold me"
+  },
+  {
+    "role": "assistant",
+    "text": "⚠️ अभी AI सर्वर व्यस्त है, कृपया 1 मिनट बाद दोबारा पूछें।"
+  },
+  {
+    "role": "user",
+    "text": "XAUUSD ka live rate aur trend batao"
+  },
+  {
+    "role": "assistant",
+    "text": "⚠️ अभी AI सर्वर व्यस्त है, कृपया 1 मिनट बाद दोबारा पूछें।"
+  }
+]
